@@ -1,0 +1,51 @@
+# hbar.health — Recall — brain-app manifest
+#
+# "Übernahme der Bürokratie" — never miss a billable recall. When a billing
+# code (Ziffer) or a vaccination/DMP event is recorded, the app computes the
+# correct future recall date from a rules table and puts it on a due-list.
+# Both interviewed Hausärzte named this as an instant buy; one called it
+# "datenschutzrechtlich super gut zu verhandeln" — it touches no patient
+# findings, only dates and billing codes.
+#
+# Pure client-side rules engine — no LLM call. Recalls live in browser storage
+# for the demo; "Im Brain sichern" appends a recall record into the brain's
+# episodic memory via the memory.write bridge (append mode = audit-friendly).
+#
+# Schema: registry/schema/brain/app.schema.json (in hbar.world)
+# Created: 2026-07-02
+
+dialect: brain-app/v1
+id: hbar-health-recall
+name: Recall
+version: 0.1.0
+description: Automatische Recalls aus Abrechnungsziffern und Impf-/DMP-Ereignissen — Vorsorge, Impfauffrischungen und DMP-Dokumentation fristgerecht im Blick. Kein Vorschlag ersetzt die ärztliche Entscheidung.
+license: AGPL-3.0
+
+author:
+  name: hbar
+  url: https://hbar.systems
+  contact: hello@hbar.systems
+
+repo: https://github.com/hbar-systems/hbar-health-recall
+
+tab:
+  label: Recall
+  route: /recall
+  order: 32
+
+entries:
+  ui_bundle: dist/
+
+# The app is a deterministic rules engine and needs no llm.invoke. memory.write
+# lets "Im Brain sichern" append a recall record into the episodic layer so the
+# practice brain has an audit-friendly log of scheduled recalls. Until the brain
+# re-approves this manifest at install/update, saving falls back to localStorage.
+permissions:
+  - memory.write
+
+requires_layers:
+  - layer: episodic
+    mode: append
+
+engines:
+  brainfoundry-nous: ">=0.8.4"
