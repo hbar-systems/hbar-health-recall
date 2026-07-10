@@ -37,6 +37,20 @@ import {
   clearAll,
 } from "./store";
 import { memoryWrite, inBrain } from "./brainBridge";
+import {
+  type Lang,
+  type Strings,
+  getStoredLang,
+  storeLang,
+  t,
+  ruleLabel,
+  ruleNote,
+  ruleLabelById,
+  categoryLabel,
+  rulesDisclaimer,
+  relTimeText,
+  intervalText,
+} from "./i18n";
 import "./styles.css";
 
 // ---------------------------------------------------------------------------
@@ -69,14 +83,9 @@ function label(c: ThemeColors): React.CSSProperties {
   return { fontSize: "0.8rem", fontWeight: 600, color: c.muted, display: "block", marginBottom: "0.35rem" };
 }
 
-// German relative-time phrasing for a due date.
-function relTime(iso: string): string {
-  const d = daysUntil(iso);
-  if (d < -1) return `seit ${Math.abs(d)} Tagen überfällig`;
-  if (d === -1) return "seit gestern überfällig";
-  if (d === 0) return "heute fällig";
-  if (d === 1) return "morgen fällig";
-  return `in ${d} Tagen`;
+// Relative-time phrasing for a due date, localised.
+function relTime(iso: string, lang: Lang): string {
+  return relTimeText(lang, daysUntil(iso));
 }
 
 function bucketColors(c: ThemeColors, b: DueBucket): { bg: string; text: string } {
@@ -90,15 +99,31 @@ function bucketColors(c: ThemeColors, b: DueBucket): { bg: string; text: string 
 // ---------------------------------------------------------------------------
 
 function NavBar({
+  s,
   c,
+  lang,
   theme,
+  onToggleLang,
   onToggleTheme,
 }: {
+  s: Strings;
   c: ThemeColors;
+  lang: Lang;
   theme: Theme;
+  onToggleLang: () => void;
   onToggleTheme: () => void;
 }) {
   const loc = useLocation();
+  const pillStyle: React.CSSProperties = {
+    padding: "0.2rem 0.55rem",
+    fontSize: "0.75rem",
+    fontWeight: 600,
+    border: `1px solid ${c.border}`,
+    borderRadius: 4,
+    background: "transparent",
+    color: c.muted,
+    cursor: "pointer",
+  };
   const linkStyle = (path: string): React.CSSProperties => ({
     textDecoration: "none",
     fontSize: "0.85rem",
@@ -122,26 +147,21 @@ function NavBar({
     >
       <Link to="/" style={{ textDecoration: "none" }}>
         <span style={{ fontSize: "0.9rem", fontWeight: 700, color: c.brand, letterSpacing: "0.04em" }}>
-          hbar.health · Recall
+          {s.navTitle}
         </span>
       </Link>
       <div style={{ display: "flex", alignItems: "center", gap: "1.1rem" }}>
-        <Link to="/" style={linkStyle("/")}>Übersicht</Link>
-        <Link to="/neu" style={linkStyle("/neu")}>Neuer Recall</Link>
-        <Link to="/regeln" style={linkStyle("/regeln")}>Regeln</Link>
+        <Link to="/" style={linkStyle("/")}>{s.navUebersicht}</Link>
+        <Link to="/neu" style={linkStyle("/neu")}>{s.navNeu}</Link>
+        <Link to="/regeln" style={linkStyle("/regeln")}>{s.navRegeln}</Link>
+        <button type="button" onClick={onToggleLang} style={pillStyle}>
+          {lang === "de" ? "DE → EN" : "EN → DE"}
+        </button>
         <button
           type="button"
           onClick={onToggleTheme}
-          style={{
-            padding: "0.2rem 0.55rem",
-            fontSize: "0.75rem",
-            fontWeight: 600,
-            border: `1px solid ${c.border}`,
-            borderRadius: 4,
-            background: "transparent",
-            color: c.muted,
-            cursor: "pointer",
-          }}
+          style={pillStyle}
+          title={theme === "light" ? s.themeDark : s.themeLight}
         >
           {theme === "light" ? "☀ → ☾" : "☾ → ☀"}
         </button>
@@ -156,17 +176,22 @@ function NavBar({
 
 function RecallRow({
   r,
+  s,
   c,
+  lang,
   onToggle,
   onRemove,
 }: {
   r: Recall;
+  s: Strings;
   c: ThemeColors;
+  lang: Lang;
   onToggle: () => void;
   onRemove: () => void;
 }) {
   const b = dueBucket(r.dueDate);
   const bc = bucketColors(c, b);
+  const eventLabel = ruleLabelById(lang, r.ruleId, r.eventLabel);
   return (
     <div
       style={{
@@ -182,11 +207,11 @@ function RecallRow({
       <div style={{ minWidth: 0 }}>
         <div style={{ fontWeight: 600, color: c.text, fontSize: "0.98rem" }}>
           {r.patient}
-          {r.done && <span style={{ color: c.muted, fontWeight: 400 }}> · erledigt</span>}
+          {r.done && <span style={{ color: c.muted, fontWeight: 400 }}>{s.doneSuffix}</span>}
         </div>
         <div style={{ fontSize: "0.85rem", color: c.muted, marginTop: "0.15rem" }}>
-          {r.eventLabel}
-          {r.ziffer && <span> · Ziffer {r.ziffer}</span>}
+          {eventLabel}
+          {r.ziffer && <span> · {s.zifferLabel} {r.ziffer}</span>}
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: "0.9rem", flexShrink: 0 }}>
@@ -205,7 +230,7 @@ function RecallRow({
                 padding: "0.1rem 0.4rem",
               }}
             >
-              {relTime(r.dueDate)}
+              {relTime(r.dueDate, lang)}
             </span>
           )}
         </div>
@@ -216,7 +241,7 @@ function RecallRow({
             onClick={onToggle}
             style={{ border: `1px solid ${c.border}`, background: c.card, color: c.text }}
           >
-            {r.done ? "Öffnen" : "Erledigt"}
+            {r.done ? s.rowOpen : s.rowDone}
           </button>
           <button
             type="button"
@@ -224,7 +249,7 @@ function RecallRow({
             onClick={onRemove}
             style={{ border: `1px solid ${c.border}`, background: "transparent", color: c.muted }}
           >
-            Löschen
+            {s.rowDelete}
           </button>
         </div>
       </div>
@@ -232,7 +257,7 @@ function RecallRow({
   );
 }
 
-function Dashboard({ c }: { c: ThemeColors }) {
+function Dashboard({ s, c, lang }: { s: Strings; c: ThemeColors; lang: Lang }) {
   const [recalls, setRecalls] = useState<Recall[]>(() => listRecalls());
   const refresh = () => setRecalls(listRecalls());
 
@@ -257,7 +282,9 @@ function Dashboard({ c }: { c: ThemeColors }) {
             <RecallRow
               key={r.id}
               r={r}
+              s={s}
               c={c}
+              lang={lang}
               onToggle={() => {
                 toggleDone(r.id);
                 refresh();
@@ -275,11 +302,11 @@ function Dashboard({ c }: { c: ThemeColors }) {
   if (recalls.length === 0) {
     return (
       <div style={{ ...cardStyle(c), textAlign: "center", padding: "2.5rem 1rem" }}>
-        <p style={{ color: c.muted, margin: "0 0 1.25rem 0" }}>Noch keine Recalls angelegt.</p>
+        <p style={{ color: c.muted, margin: "0 0 1.25rem 0" }}>{s.emptyText}</p>
         <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>
           <Link to="/neu">
             <button type="button" className="rc-btn" style={{ background: c.btnBg, color: c.btnText }}>
-              Ersten Recall anlegen
+              {s.emptyCreateFirst}
             </button>
           </Link>
           <button
@@ -291,7 +318,7 @@ function Dashboard({ c }: { c: ThemeColors }) {
             }}
             style={{ background: "transparent", color: c.text, border: `1px solid ${c.border}` }}
           >
-            Demodaten laden
+            {s.emptyLoadDemo}
           </button>
         </div>
       </div>
@@ -300,28 +327,28 @@ function Dashboard({ c }: { c: ThemeColors }) {
 
   return (
     <div>
-      {section("Überfällig", groups.overdue, c.overdueText)}
-      {section("Bald fällig (≤ 30 Tage)", groups.soon, c.soonText)}
-      {section("Später", groups.later, c.okText)}
-      {section("Erledigt", groups.done, c.muted)}
+      {section(s.sectionOverdue, groups.overdue, c.overdueText)}
+      {section(s.sectionSoon, groups.soon, c.soonText)}
+      {section(s.sectionLater, groups.later, c.okText)}
+      {section(s.sectionDone, groups.done, c.muted)}
       <div style={{ marginTop: "1rem", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
         <Link to="/neu">
           <button type="button" className="rc-btn" style={{ background: c.btnBg, color: c.btnText }}>
-            + Neuer Recall
+            {s.newRecallBtn}
           </button>
         </Link>
         <button
           type="button"
           className="rc-small"
           onClick={() => {
-            if (confirm("Alle Recalls löschen? (Demo)")) {
+            if (confirm(s.confirmClearAll)) {
               clearAll();
               refresh();
             }
           }}
           style={{ border: `1px solid ${c.border}`, background: "transparent", color: c.muted }}
         >
-          Alle löschen
+          {s.clearAllBtn}
         </button>
       </div>
     </div>
@@ -332,7 +359,7 @@ function Dashboard({ c }: { c: ThemeColors }) {
 // New recall form
 // ---------------------------------------------------------------------------
 
-function NewRecall({ c }: { c: ThemeColors }) {
+function NewRecall({ s, c, lang }: { s: Strings; c: ThemeColors; lang: Lang }) {
   const navigate = useNavigate();
   const rules = recallableRules();
   const [patient, setPatient] = useState("");
@@ -395,36 +422,36 @@ function NewRecall({ c }: { c: ThemeColors }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
       <div style={cardStyle(c)}>
-        <label style={label(c)}>Patient / Patientin</label>
+        <label style={label(c)}>{s.fieldPatient}</label>
         <input
           style={inputStyle(c)}
           value={patient}
-          placeholder="Name"
+          placeholder={s.patientPlaceholder}
           onChange={(e) => setPatient(e.target.value)}
         />
       </div>
 
       <div style={cardStyle(c)}>
-        <label style={label(c)}>Anlass / Abrechnungsziffer</label>
+        <label style={label(c)}>{s.fieldAnlass}</label>
         <select style={inputStyle(c)} value={ruleId} onChange={(e) => onSelectRule(e.target.value)}>
           {grouped.map((g) => (
-            <optgroup key={g.cat} label={g.cat}>
+            <optgroup key={g.cat} label={categoryLabel(lang, g.cat)}>
               {g.items.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.ziffer ? `${r.ziffer} · ` : ""}{r.label}
+                  {r.ziffer ? `${r.ziffer} · ` : ""}{ruleLabel(lang, r)}
                 </option>
               ))}
             </optgroup>
           ))}
         </select>
         {rule?.note && (
-          <p style={{ fontSize: "0.8rem", color: c.muted, margin: "0.6rem 0 0 0", lineHeight: 1.5 }}>{rule.note}</p>
+          <p style={{ fontSize: "0.8rem", color: c.muted, margin: "0.6rem 0 0 0", lineHeight: 1.5 }}>{ruleNote(lang, rule)}</p>
         )}
       </div>
 
       <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
         <div style={{ ...cardStyle(c), flex: "1 1 200px" }}>
-          <label style={label(c)}>Leistungsdatum</label>
+          <label style={label(c)}>{s.fieldPerformedDate}</label>
           <input
             type="date"
             style={inputStyle(c)}
@@ -433,7 +460,7 @@ function NewRecall({ c }: { c: ThemeColors }) {
           />
         </div>
         <div style={{ ...cardStyle(c), flex: "1 1 160px" }}>
-          <label style={label(c)}>Intervall (Monate)</label>
+          <label style={label(c)}>{s.fieldInterval}</label>
           <input
             type="number"
             min={1}
@@ -456,7 +483,7 @@ function NewRecall({ c }: { c: ThemeColors }) {
           alignItems: "center",
         }}
       >
-        <span style={{ color: c.okText, fontSize: "0.9rem", fontWeight: 600 }}>Recall fällig am</span>
+        <span style={{ color: c.okText, fontSize: "0.9rem", fontWeight: 600 }}>{s.dueLabel}</span>
         <span style={{ color: c.okText, fontSize: "1.15rem", fontWeight: 700 }}>
           {dueDate ? formatDE(dueDate) : "—"}
         </span>
@@ -464,8 +491,8 @@ function NewRecall({ c }: { c: ThemeColors }) {
 
       <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem", color: c.muted }}>
         <input type="checkbox" checked={saveToBrain} onChange={(e) => setSaveToBrain(e.target.checked)} />
-        Recall zusätzlich im Praxis-Brain sichern
-        {!inBrain() && <span style={{ fontStyle: "italic" }}> (nur innerhalb des Brains verfügbar)</span>}
+        {s.saveToBrain}
+        {!inBrain() && <span style={{ fontStyle: "italic" }}>{s.brainUnavailable}</span>}
       </label>
 
       <div style={{ display: "flex", gap: "0.75rem" }}>
@@ -476,11 +503,11 @@ function NewRecall({ c }: { c: ThemeColors }) {
           onClick={submit}
           style={{ background: c.btnBg, color: c.btnText }}
         >
-          Recall anlegen
+          {s.submitBtn}
         </button>
         <Link to="/">
           <button type="button" className="rc-btn" style={{ background: "transparent", color: c.muted, border: `1px solid ${c.border}` }}>
-            Abbrechen
+            {s.cancelBtn}
           </button>
         </Link>
       </div>
@@ -494,7 +521,7 @@ function NewRecall({ c }: { c: ThemeColors }) {
 // Rules table
 // ---------------------------------------------------------------------------
 
-function RulesTable({ c }: { c: ThemeColors }) {
+function RulesTable({ s, c, lang }: { s: Strings; c: ThemeColors; lang: Lang }) {
   const th: React.CSSProperties = {
     textAlign: "left",
     fontSize: "0.75rem",
@@ -517,33 +544,27 @@ function RulesTable({ c }: { c: ThemeColors }) {
         <table>
           <thead>
             <tr>
-              <th style={th}>Ziffer</th>
-              <th style={th}>Anlass</th>
-              <th style={th}>Kategorie</th>
-              <th style={th}>Intervall</th>
-              <th style={th}>Hinweis</th>
+              <th style={th}>{s.thZiffer}</th>
+              <th style={th}>{s.thAnlass}</th>
+              <th style={th}>{s.thKategorie}</th>
+              <th style={th}>{s.thIntervall}</th>
+              <th style={th}>{s.thHinweis}</th>
             </tr>
           </thead>
           <tbody>
             {RECALL_RULES.map((r) => (
               <tr key={r.id}>
                 <td style={{ ...td, color: c.muted, whiteSpace: "nowrap" }}>{r.ziffer ?? "—"}</td>
-                <td style={{ ...td, fontWeight: 600 }}>{r.label}</td>
-                <td style={{ ...td, color: c.muted }}>{r.category}</td>
-                <td style={{ ...td, whiteSpace: "nowrap" }}>
-                  {r.intervalMonths === null
-                    ? "einmalig"
-                    : r.intervalMonths % 12 === 0
-                    ? `${r.intervalMonths / 12} J.`
-                    : `${r.intervalMonths} Mon.`}
-                </td>
-                <td style={{ ...td, color: c.muted, maxWidth: 260 }}>{r.note ?? ""}</td>
+                <td style={{ ...td, fontWeight: 600 }}>{ruleLabel(lang, r)}</td>
+                <td style={{ ...td, color: c.muted }}>{categoryLabel(lang, r.category)}</td>
+                <td style={{ ...td, whiteSpace: "nowrap" }}>{intervalText(lang, r.intervalMonths)}</td>
+                <td style={{ ...td, color: c.muted, maxWidth: 260 }}>{ruleNote(lang, r) ?? ""}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p style={{ fontSize: "0.78rem", color: c.muted, margin: "1rem 0 0 0", lineHeight: 1.55 }}>{RULES_DISCLAIMER}</p>
+      <p style={{ fontSize: "0.78rem", color: c.muted, margin: "1rem 0 0 0", lineHeight: 1.55 }}>{rulesDisclaimer(lang, RULES_DISCLAIMER)}</p>
     </div>
   );
 }
@@ -554,7 +575,9 @@ function RulesTable({ c }: { c: ThemeColors }) {
 
 function App() {
   const [theme, setTheme] = useState<Theme>(getStoredTheme);
+  const [lang, setLang] = useState<Lang>(getStoredLang);
   const c = colors(theme);
+  const s = t(lang);
 
   // Seed a populated due-list on first ever load so the demo opens with content.
   useEffect(() => {
@@ -567,18 +590,23 @@ function App() {
     storeTheme(next);
   };
 
+  const toggleLang = () => {
+    const next: Lang = lang === "de" ? "en" : "de";
+    setLang(next);
+    storeLang(next);
+  };
+
   return (
     <div style={{ minHeight: "100vh", background: c.bg, color: c.text, padding: "0 1rem" }}>
       <div style={{ maxWidth: 720, margin: "0 auto", paddingTop: "1rem", paddingBottom: "3rem" }}>
-        <NavBar c={c} theme={theme} onToggleTheme={toggleTheme} />
+        <NavBar s={s} c={c} lang={lang} theme={theme} onToggleLang={toggleLang} onToggleTheme={toggleTheme} />
         <Routes>
-          <Route path="/" element={<Dashboard c={c} />} />
-          <Route path="/neu" element={<NewRecall c={c} />} />
-          <Route path="/regeln" element={<RulesTable c={c} />} />
+          <Route path="/" element={<Dashboard s={s} c={c} lang={lang} />} />
+          <Route path="/neu" element={<NewRecall s={s} c={c} lang={lang} />} />
+          <Route path="/regeln" element={<RulesTable s={s} c={c} lang={lang} />} />
         </Routes>
         <p style={{ fontSize: "0.75rem", color: c.muted, marginTop: "2rem", lineHeight: 1.55 }}>
-          Recall erinnert an fällige Vorsorgen, Impfauffrischungen und DMP-Dokumentationen.
-          Die Terminintervalle sind konfigurierbare Voreinstellungen, keine medizinische Empfehlung.
+          {s.footer}
         </p>
       </div>
     </div>

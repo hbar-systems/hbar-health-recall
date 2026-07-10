@@ -17,7 +17,7 @@
 dialect: brain-app/v1
 id: hbar-health-recall
 name: Recall
-version: 0.1.0
+version: 0.1.1
 description: Automatische Recalls aus Abrechnungsziffern und Impf-/DMP-Ereignissen — Vorsorge, Impfauffrischungen und DMP-Dokumentation fristgerecht im Blick. Kein Vorschlag ersetzt die ärztliche Entscheidung.
 license: AGPL-3.0
 
